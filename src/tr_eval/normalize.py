@@ -264,6 +264,15 @@ def ascii_exact_match(pred: str, golds: Iterable[str]) -> float:
     return float(bool(p) and any(p == ascii_fold(g) for g in golds))
 
 
+_NUMBER_WORDS = {w: str(i) for i, w in enumerate(
+    ("sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on"))}
+
+
+def number_words_to_digits(text: Optional[str]) -> str:
+    """normalize_text with sıfır..on written as digits, as the VQA metric does, so that '4' matches 'dört'."""
+    return " ".join(_NUMBER_WORDS.get(w, w) for w in normalize_text(text).split())
+
+
 def token_f1(pred: str, gold: str) -> float:
     pt, gt = normalize_text(pred).split(), normalize_text(gold).split()
     if not pt or not gt:

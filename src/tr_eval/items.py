@@ -9,7 +9,7 @@ from . import docs as D
 from .code_exec import extract_program, run_suite
 from .constants import MCQ_TASKS
 from .normalize import (ascii_exact_match, exact_match, extract_answer_number, extract_choice_letter,
-                        extract_short_answer, has_explicit_number, max_f1, numbers_equal)
+                        extract_short_answer, has_explicit_number, max_f1, number_words_to_digits, numbers_equal)
 
 
 @dataclass
@@ -44,8 +44,8 @@ def score_generation(task: str, doc: Dict[str, Any], text: str, *, exec_code: bo
     if task == "xquad_tr":
         pred = extract_short_answer(text)
         golds = D.xquad_golds(doc)
-        return ItemScore(max_f1(pred, golds), bool(pred), pred, golds,
-                         extra={"exact_match": exact_match(pred, golds)})
+        p, gs = number_words_to_digits(pred), [number_words_to_digits(g) for g in golds]
+        return ItemScore(max_f1(p, gs), bool(pred), pred, golds, extra={"exact_match": exact_match(p, gs)})
     if task == "bilmecebench_tr":
         pred = extract_short_answer(text)
         golds = D.bilmece_golds(doc)

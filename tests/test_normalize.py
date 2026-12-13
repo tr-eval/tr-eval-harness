@@ -2,8 +2,9 @@ import time
 
 import pytest
 
+from tr_eval.items import score_generation
 from tr_eval.normalize import (ascii_exact_match, ascii_fold, exact_match, extract_answer_number,
-                               extract_choice_letter, extract_short_answer, has_explicit_number, max_f1, normalize_text,
+                               extract_choice_letter, extract_short_answer, has_explicit_number, max_f1, normalize_text, number_words_to_digits,
                                parse_gsm8k_gold, parse_number, strip_thinking, tr_lower)
 
 
@@ -141,6 +142,22 @@ def test_short_answer_and_f1():
     assert extract_short_answer("<think>Cevap: 3</think>Kaşık") == "Kaşık"
     assert max_f1("308 sayı", ["308"]) == pytest.approx(2 / 3)
     assert max_f1("İSTANBUL", ["istanbul", "x"]) == 1.0
+
+
+def test_number_words_match_digits_in_xquad_only():
+    assert number_words_to_digits("Dört kişi, ON gün") == "4 kişi 10 gün" and number_words_to_digits("onlar") == "onlar"
+    xq = {"answers": {"text": ["dört"]}}
+    for text in ("4", "dört", "Cevap: 4."):
+        it = score_generation("xquad_tr", xq, text)
+        assert it.score == it.extra["exact_match"] == 1.0
+    assert score_generation("xquad_tr", xq, "5").score == 0.0
+    assert score_generation("bilmecebench_tr", {"answer": "BİR"}, "1").score == 0.0
+
+
+def test_truncated_bilmece_gold():
+    for text in ("Rüzgar", "rüzgâr"):
+        assert score_generation("bilmecebench_tr", {"answer": "RÜZG"}, text).score == 1.0
+    assert score_generation("bilmecebench_tr", {"answer": "RÜZG"}, "rüzg").score == 0.0
 
 
 def test_strip_thinking():
