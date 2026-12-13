@@ -109,7 +109,7 @@ def test_fewshot_settings_match_spec():
     assert gm["tr_eval_gsm8k_tr"] == 512 and gm["tr_eval_gsm8k_tr_instruct"] == 1024
     assert gm["tr_eval_olympiad_tr_fizik_instruct"] == 3072 and gm["tr_eval_xquad_tr"] == 64
     assert gm["tr_eval_humanevalplus_tr"] == 768 and gm["tr_eval_bilmecebench_tr"] == 16
-    assert gm["tr_eval_bilmecebench_tr_instruct"] == 32 and gm["tr_eval_arc_tr_instruct"] == 16
+    assert gm["tr_eval_bilmecebench_tr_instruct"] == 32 and gm["tr_eval_arc_tr_instruct"] == gm["tr_eval_belebele_tr_instruct"] == 256
     assert TASKS["tr_eval_gsm8k_tr"]["generation_kwargs"]["until"] == ["\n\nSoru:", "Soru:"]
     assert TASKS["tr_eval_humanevalplus_tr"]["generation_kwargs"]["until"] == ["\ndef ", "\nclass ", "\nif __name__", "\nprint(", "\n#"]
 

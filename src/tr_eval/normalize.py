@@ -194,9 +194,10 @@ def letters_for(n: int) -> str:
 
 
 def extract_choice_letter(text: Optional[str], n_choices: int = 5) -> Optional[str]:
-    """'Cevap: X' / '\\boxed{X}' (last in text) -> 'cevap X' -> 'şık X' -> the only letter on
-    the last 'cevap' line -> a first line that is just a letter -> the only option letter that
-    starts a line -> the only letter in a one-line output. Ambiguous letters yield None."""
+    """'Cevap: X' / '\\boxed{X}' (last in text) -> a first line that is just a letter, or a first paragraph
+    'X) ...' when no other option starts a line -> 'cevap X' -> 'şık X' -> the only letter on the last
+    'cevap' line -> the only option letter that starts a line -> the only letter in a one-line output.
+    Ambiguous letters yield None."""
     t = strip_thinking(text)
     if not t:
         return None
@@ -205,6 +206,15 @@ def extract_choice_letter(text: Optional[str], n_choices: int = 5) -> Optional[s
               if m.group(1).upper() in valid]
     if strong:
         return max(strong, key=lambda x: x[0])[1]
+    # An answer given first wins over letters in the explanation after it ('C\n\nAçıklama: Şık A yanlış').
+    head, _, rest = t.partition("\n")
+    first = head.strip("*(). ")
+    if len(first) == 1 and first in valid:
+        return first
+    found = set(_OPTION_LINE.findall(t))
+    m = _OPTION_LINE.match(head)
+    if m and m.group(1) in valid and len(found) == 1 and (not rest or not rest.split("\n", 1)[0].strip()):
+        return m.group(1)
     for pat in _WEAK_LETTER:
         ms = [x.upper() for x in pat.findall(t) if x.upper() in valid]
         if ms:
@@ -213,10 +223,6 @@ def extract_choice_letter(text: Optional[str], n_choices: int = 5) -> Optional[s
         letters = set(_STANDALONE.findall(line))
         if len(letters) == 1 and letters <= set(valid):
             return letters.pop()
-    first = t.split("\n", 1)[0].strip("*(). ")
-    if len(first) == 1 and first in valid:
-        return first
-    found = set(_OPTION_LINE.findall(t))
     if not found and "\n" not in t:
         found = set(_STANDALONE.findall(t))
     return found.pop() if len(found) == 1 and found <= set(valid) else None

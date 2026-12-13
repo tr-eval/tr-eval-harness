@@ -113,6 +113,9 @@ def test_has_explicit_number(text, exp):
     ("Hesaplayalım.\nDoğru cevap şudur: B", 5, "B"), ("Adımlar.\nCevap: 12 (C)", 5, "C"),
     ("Cevap: Göz rengi (B)\nAçıklama: kalıtsaldır", 4, "B"), ("B\n\nA) yanlış", 4, "B"),
     ("Soruyu cevaplayalım: A noktası\nBuradan", 5, None),
+    ("C\n\n**Açıklama:** Şık A yanlıştır.", 4, "C"), ("**B**\n\nAçıklama: seçenek D metinde yok.", 4, "B"),
+    ("D) Polimorfik\n\nAçıklama: Şık A yanlıştır.", 4, "D"), ("C\nÇünkü doğru cevap A olamaz.", 4, "C"),
+    ("A) yanlış.\n\nB) yanlış.\n\nDoğru şık C", 4, "C"), ("A\nCevap: B", 4, "B"),
     ("İlk bakışta cevap: A gibi görünse de yanlıştır.\nSonuç: \\boxed{C}", 5, "C"),
 ])
 def test_extract_choice_letter(text, k, exp):
