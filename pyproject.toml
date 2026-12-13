@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tr-eval"
+version = "0.1.1"
+description = "tr-eval v0.1: independent, reproducible Turkish LLM benchmark harness (lm-evaluation-harness + Turkish-aware scorer)"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "tr-eval", email = "contact@tr-eval.org" }]
+keywords = ["llm", "evaluation", "benchmark", "turkish", "lm-evaluation-harness"]
+dependencies = [
+  "numpy>=1.24",
+  "pyarrow>=14",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+run = ["lm-eval==0.4.13", "datasets>=2.19"]
+vllm = ["lm-eval==0.4.13", "datasets>=2.19", "vllm==0.35.0"]
+hf = ["huggingface_hub>=0.24"]
+dev = ["pytest>=8", "nbformat>=5.9"]
+
+[project.urls]
+Homepage = "https://tr-eval.org"
+Repository = "https://github.com/tr-eval/tr-eval-harness"
+
+[project.scripts]
+tr-eval-run = "tr_eval.run:main"
+tr-eval-score = "tr_eval.score_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

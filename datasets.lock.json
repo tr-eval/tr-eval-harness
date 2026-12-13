@@ -1,0 +1,51 @@
+{
+  "gsm8k_tr": {
+    "path": "BILGEM-AI/GSM8K-TR",
+    "config": null,
+    "revision": "5d316a31833d36bbece7f4c44088230883835838",
+    "license": "mit",
+    "n_scored": 1319
+  },
+  "arc_tr": {
+    "path": "BILGEM-AI/ARC-Challenge-TR",
+    "config": null,
+    "revision": "c861177dbfa6cdd98a84e8d3c5d9a4c939e0ed33",
+    "license": "cc-by-sa-4.0",
+    "n_scored": 1167
+  },
+  "olympiad_tr": {
+    "path": "ytu-ce-cosmos/tubitak-science-olympiad-tr",
+    "config": null,
+    "revision": "6dfc186530910a27794c95af94292c2cfeec1327",
+    "license": "cc-by-4.0",
+    "n_scored": 1244
+  },
+  "belebele_tr": {
+    "path": "facebook/belebele",
+    "config": "tur_Latn",
+    "revision": "c8e56b6fb6e58e7000e648ffb8828375ac7c059b",
+    "license": "cc-by-sa-4.0",
+    "n_scored": 900
+  },
+  "xquad_tr": {
+    "path": "google/xquad",
+    "config": "xquad.tr",
+    "revision": "51adfef1c1287aab1d2d91b5bead9bcfb9c68583",
+    "license": "cc-by-sa-4.0",
+    "n_scored": 1187
+  },
+  "humanevalplus_tr": {
+    "path": "DogukanUrker/HumanEvalPlus-TR",
+    "config": null,
+    "revision": "ef819bedd67d766b337e5280b5bda1b00a142dcc",
+    "license": "apache-2.0",
+    "n_scored": 164
+  },
+  "bilmecebench_tr": {
+    "path": "selimc/bilmecebench",
+    "config": null,
+    "revision": "320da3ee92d92d614f0f26ee09683dfe7e786b4d",
+    "license": "mit",
+    "n_scored": 437
+  }
+}
