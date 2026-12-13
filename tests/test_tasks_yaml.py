@@ -135,6 +135,10 @@ def test_run_command_tracks(root):
     base = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B-Base", "--track", "base", "--limit", "25",
                                        "--output-dir", "o"]), tasks_dir)
     assert "--apply_chat_template" not in base and "tr_eval_v0_1" in base and "--log_samples" in base
+    assert base[base.index("--gen_kwargs") + 1] == "spaces_between_special_tokens=True"     # Gemma indentation
+    hf = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B", "--track", "base", "--backend", "hf",
+                                     "--output-dir", "o"]), tasks_dir)
+    assert "--gen_kwargs" not in hf                                       # a vLLM-only option
     assert base[base.index("--seed") + 1] == "0,1234,1234,1234" and base[base.index("--limit") + 1] == "25"
     inst = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B", "--track", "instruct", "--output-dir", "o"]),
                          tasks_dir)

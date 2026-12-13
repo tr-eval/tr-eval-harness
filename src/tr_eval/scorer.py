@@ -10,7 +10,7 @@ import os
 import re
 import zlib
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -134,8 +134,21 @@ def _logliks(sample: dict) -> List[float]:
     return out
 
 
+def _max_gen_toks(sample: dict) -> Optional[int]:
+    """Token limit this answer was generated with, as logged by lm-eval."""
+    args = sample.get("arguments")
+    try:
+        first = args[sorted(args)[0]] if isinstance(args, dict) else args[0]
+        kwargs = first["arg_1"] if isinstance(first, dict) else first[1]
+        return int(kwargs["max_gen_toks"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
 def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, timeout: float = 10.0,
-                  workers: Optional[int] = None) -> List[Dict[str, Any]]:
+                  workers: Optional[int] = None,
+                  count_tokens: Optional[Callable[[str], int]] = None) -> List[Dict[str, Any]]:
+    """count_tokens (model tokenizer) marks unreadable answers that were cut off at the token limit."""
     jobs = []
     for lm_task, rows in samples.items():
         try:
@@ -155,6 +168,10 @@ def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, ti
         else:
             raw = _gen_text(s)
             it = score_generation(task, doc, raw, exec_code=exec_code, timeout=timeout)
+            limit = _max_gen_toks(s)
+            if count_tokens and limit and not it.parse_ok:
+                # Tokenizing the text again can give slightly fewer tokens than were generated.
+                it.extra["truncated"] = count_tokens(raw) >= limit - max(2, limit // 100)
         prompt = _prompt_of(s)
         gold = it.gold
         return {
@@ -261,11 +278,15 @@ def aggregate(records: List[Dict[str, Any]], *, B: int = BOOTSTRAP_B, seed: int 
             raise ValueError(f"duplicate (split, doc_id) rows in {task}")
         s, c, g = _arrays(recs)
         parse_rate = float(np.mean([r["parse_ok"] for r in recs]))
-        gate = "ok" if parse_rate >= parse_threshold else "format-failure"
+        # Cut-off answers (mostly repetition loops) count as wrong, but say nothing about the format: gate on the rest.
+        truncated = sum(json.loads(r["extra"] or "{}").get("truncated") is True for r in recs)
+        finished = len(recs) - truncated
+        format_rate = sum(bool(r["parse_ok"]) for r in recs) / finished if finished else 0.0
+        gate = "ok" if format_rate >= parse_threshold else "format-failure"
         if gate != "ok":
             failures.append(task)
         entry: Dict[str, Any] = {"n": len(recs), "metric": PRIMARY_METRIC[task], "parse_rate": parse_rate,
-                                 "parse_gate": gate}
+                                 "format_rate": format_rate, "truncated_unparsed": truncated, "parse_gate": gate}
         if np.isnan(s).any():
             entry.update({"score": None, "score_norm": None, "ci95": None, "chance": None,
                           "note": "not scored (code execution disabled: pass --allow-code-exec)"})
@@ -354,12 +375,12 @@ def export(records: List[Dict[str, Any]], summary: Dict[str, Any], out_dir: str)
 
 
 def format_table(summary: Dict[str, Any]) -> str:
-    lines = [f"{'task':<18}{'n':>6}{'score':>9}{'norm':>9}{'parse':>8}  gate", "-" * 60]
+    lines = [f"{'task':<18}{'n':>6}{'score':>9}{'norm':>9}{'parse':>8}{'cut':>6}  gate", "-" * 66]
     for t, e in summary["tasks"].items():
         sc = "-" if e.get("score") is None else f"{e['score']:.3f}"
         nm = "-" if e.get("score_norm") is None else f"{e['score_norm']:.3f}"
-        lines.append(f"{t:<18}{e['n']:>6}{sc:>9}{nm:>9}{e['parse_rate']:>8.2f}  {e['parse_gate']}")
-    lines.append("-" * 60)
+        lines.append(f"{t:<18}{e['n']:>6}{sc:>9}{nm:>9}{e['parse_rate']:>8.2f}{e['truncated_unparsed']:>6}  {e['parse_gate']}")
+    lines.append("-" * 66)
     for d, e in summary["domains"].items():
         lines.append(f"  {d:<14}{'-' if e['score'] is None else format(e['score'], '.1f'):>8}")
     r2 = lambda x: None if x is None else round(x, 2)
@@ -373,6 +394,6 @@ def format_table(summary: Dict[str, Any]) -> str:
         lines.append("!! INCOMPLETE, score withheld: "
                      + ", ".join(f"{t} {e['n']}/{e['expected']}" for t, e in summary["incomplete_tasks"].items()))
     if summary["format_failures"]:
-        lines.append("!! FORMAT-FAILURE (parse_rate < %.0f%%): %s"
+        lines.append("!! FORMAT-FAILURE (readable < %.0f%% of finished answers): %s"
                      % (100 * summary["parse_threshold"], ", ".join(summary["format_failures"])))
     return "\n".join(lines)

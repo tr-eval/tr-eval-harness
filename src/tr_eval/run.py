@@ -66,6 +66,9 @@ def build_command(a: argparse.Namespace, tasks_dir: str) -> List[str]:
     cmd += ["--model", a.backend, "--model_args", ",".join(margs), "--tasks", tasks,
             "--include_path", tasks_dir, "--seed", SEED, "--batch_size", str(a.batch_size),
             "--log_samples", "--output_path", a.output_dir]
+    if a.backend == "vllm":
+        # lm-eval's default (False) makes vLLM return Gemma's indentation tokens as raw U+2581, so code never compiles.
+        cmd += ["--gen_kwargs", "spaces_between_special_tokens=True"]
     if a.track == "instruct":
         cmd += ["--apply_chat_template", "--system_instruction", SYSTEM_PROMPT]
     # Base track: never a chat template; stop sequences are pinned per task YAML.

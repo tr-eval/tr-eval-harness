@@ -225,18 +225,24 @@ def extract_choice_letter(text: Optional[str], n_choices: int = 5) -> Optional[s
 _PREFIX = re.compile(
     r"^\s*(?:\*\*)?\s*(?:(?:[Dd]oğru|DOĞRU)\s+)?(?:[Cc]evap|CEVAP|[Yy]an[ıi]t|YANIT|[Aa]nswer)\s*(?:\*\*)?\s*[:：]\s*"
 )
+_SHORT_MARK = re.compile(r"(?<![" + _TR_LETTER + r"])(?:[Cc]evap|CEVAP|[Yy]an[ıi]t|YANIT|[Aa]nswer)[ \t*]*[:：]")
 
 
 def extract_short_answer(text: Optional[str]) -> str:
-    """First non-empty line, 'Cevap:' prefix and wrapping quotes/markdown removed."""
+    """First non-empty line after the last 'Cevap:' that has text after it, or of the whole output if there is
+    none; 'Cevap:' prefix and wrapping quotes/markdown removed."""
     t = strip_thinking(text)
+    for m in reversed(list(_SHORT_MARK.finditer(t))):
+        if t[m.end():].strip(_STRIP_CHARS + " \t\r\n"):
+            t = t[m.end():]
+            break
     for line in t.split("\n"):
         line = line.strip()
         if not line:
             continue
         line = _PREFIX.sub("", line)
         line = line.strip().strip(_STRIP_CHARS).strip()
-        line = re.sub(r"[.!。]+$", "", line).strip()
+        line = re.sub(r"[.!。]+$", "", line).strip().strip(_STRIP_CHARS).strip()
         if line:
             return line
     return ""

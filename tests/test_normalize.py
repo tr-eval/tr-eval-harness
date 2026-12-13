@@ -129,6 +129,13 @@ def test_short_answer_and_f1():
     assert extract_short_answer("Cevap: Kaşık.\nAçıklama...") == "Kaşık"
     assert extract_short_answer("Doğru cevap: Kaşık.") == "Kaşık"
     assert extract_short_answer("\n\n**\"308\"**") == "308"
+    # an explicit answer after an explanation wins over the first line
+    assert extract_short_answer("Bağlama göre lider Kawann Short'tur.\n**Cevap:** Kawann Short") == "Kawann Short"
+    assert extract_short_answer("Bağlamda 24 geçer.\nBu nedenle cevap: **24**.") == "24"
+    assert extract_short_answer("Cevap: 5 mi?\nHayır.\nCevap:\n4") == "4"
+    assert extract_short_answer("Kaşık\nCevap:") == "Kaşık"              # nothing after the marker
+    assert extract_short_answer("Cevap: **") == extract_short_answer("Cevap:") == ""
+    assert extract_short_answer("<think>Cevap: 3</think>Kaşık") == "Kaşık"
     assert max_f1("308 sayı", ["308"]) == pytest.approx(2 / 3)
     assert max_f1("İSTANBUL", ["istanbul", "x"]) == 1.0
 

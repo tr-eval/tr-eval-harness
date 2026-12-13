@@ -101,6 +101,37 @@ def test_parse_rate_gate_flags_silent_zero():
     assert ok["valid"] and ok["tr_eval_score"] is not None
 
 
+def test_gate_ignores_cut_off_answers_but_not_unreadable_ones():
+    def run(extra):
+        recs = full_records(parse_fail_task="gsm8k_tr")
+        for r in recs:
+            if not r["parse_ok"]:
+                r["extra"] = json.dumps(extra)
+        return aggregate(recs, B=10)
+    cut = run({"truncated": True})
+    e = cut["tasks"]["gsm8k_tr"]
+    assert cut["valid"] and cut["tr_eval_score"] == run({})["tr_eval_score_raw"]      # still scored as wrong
+    assert e["parse_rate"] == pytest.approx(0.5, abs=1e-3) and e["format_rate"] == 1.0 and e["truncated_unparsed"] == 659
+    assert not run({"truncated": False})["valid"] and not run({})["valid"]
+    # a limit too small for every answer must not pass as a real zero
+    recs = full_records()
+    for r in recs:
+        if r["task"] == "gsm8k_tr":
+            r.update(parse_ok=False, score=0.0, extra='{"truncated": true}')
+    assert aggregate(recs, B=10)["format_failures"] == ["gsm8k_tr"]
+
+
+def test_truncated_flag_needs_limit_and_tokenizer():
+    def extra(text, limit, count=lambda t: len(t.split())):
+        row = {"doc_id": 0, "doc": {"answer": "#### 1"}, "filtered_resps": [text],
+               "arguments": {"gen_args_0": {"arg_0": "p", "arg_1": {"max_gen_toks": limit} if limit else {}}}}
+        return json.loads(score_samples({"tr_eval_gsm8k_tr": [row]}, count_tokens=count)[0]["extra"])
+    assert extra("a " * 100, 100) == {"truncated": True} and extra("a " * 98, 100) == {"truncated": True}
+    assert extra("a " * 50, 100) == {"truncated": False}
+    assert extra("a " * 100, None) == extra("a " * 100, 100, None) == {}
+    assert extra("a " * 100 + "Cevap: 1", 100) == {}                       # readable answers are not checked
+
+
 def test_partial_or_failed_run_withholds_score():
     full = full_records()
     assert aggregate(full, B=10, meta={"return_code": 0})["complete"]

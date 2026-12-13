@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 # Pinned instruct-track system prompt (spec §4). Its sha256 is written to meta/summary.
 SYSTEM_PROMPT = "Sen yardımsever bir asistansın. Soruları Türkçe, kısa ve doğru yanıtla."
