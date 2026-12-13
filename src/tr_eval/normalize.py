@@ -174,7 +174,7 @@ _ANSWER_WORD = (r"(?:[Cc]evap|CEVAP|[Yy]an[ıi]t|YANIT|[Aa]nswer|[Dd]oğru\s+(?:
                 r"(?:[ \t]*(?:şıkkı|şık|seçeneği|is))?")
 _LATEX_TEXT = r"\\(?:text|mathrm|textbf|mathbf)\{"
 # One loop for all filler: adjacent \s* groups backtrack for minutes on runs of blank lines.
-_LETTER = r"(?:" + _LATEX_TEXT + r"|\\\(|[*$({\s])*([A-Ea-e])" + _NOT_LETTER
+_LETTER = r"(?:" + _LATEX_TEXT + r"|\\\(|[*$({\s\"“\x60])*([A-Ea-e])" + _NOT_LETTER
 # Strongest first; within a pattern the last match wins.
 _STRONG_LETTER = [
     re.compile(_ANSWER_WORD + r"[\s*]*[:：=]" + _LETTER),                              # Cevap: B
@@ -184,6 +184,7 @@ _WEAK_LETTER = [
     re.compile(_ANSWER_WORD + _LETTER),                                                # Doğru cevap B'dir
     re.compile(r"(?:[Ss]eçenek|[Şş]ık(?:kı)?)\s*[:：=]?" + _LETTER),                    # şık B
 ]
+_DENIED = re.compile(r"[^\n.,;]{0,30}(?:değil|olamaz|yanlış)")
 _ANSWER_LINE = re.compile(_ANSWER_WORD + _NOT_LETTER + r"([^\n]*)")
 _OPTION_LINE = re.compile(r"^\s*(?:\*\*)?\(?([A-E])(?:\)|\.|:|\*\*|\s*$)", re.M)
 _STANDALONE = re.compile(r"(?<![" + _TR_LETTER + r"0-9])([A-E])" + _NOT_LETTER)
@@ -193,11 +194,20 @@ def letters_for(n: int) -> str:
     return "ABCDE"[: max(1, min(int(n), 5))]
 
 
-def extract_choice_letter(text: Optional[str], n_choices: int = 5) -> Optional[str]:
+def _stated_letter(t: str, valid: str) -> Optional[str]:
+    """Letter of the last 'doğru cevap X' that is not denied ('cevap X değil')."""
+    for m in reversed(list(_WEAK_LETTER[0].finditer(t))):
+        if m.group(1).upper() in valid and not _DENIED.match(t, m.end()):
+            return m.group(1).upper()
+    return None
+
+
+def extract_choice_letter(text: Optional[str], n_choices: int = 5, cut: bool = False) -> Optional[str]:
     """'Cevap: X' / '\\boxed{X}' (last in text) -> a first line that is just a letter, or a first paragraph
-    'X) ...' when no other option starts a line -> 'cevap X' -> 'şık X' -> the only letter on the last
-    'cevap' line -> the only option letter that starts a line -> the only letter in a one-line output.
-    Ambiguous letters yield None."""
+    'X) ...' when no other option starts a line and no other answer is stated later -> 'cevap X' -> 'şık X' ->
+    the only letter on the last 'cevap' line -> the only option letter that starts a line -> the only letter in
+    a one-line output. Ambiguous letters yield None. In an answer cut off at the token limit only the first four
+    count: a letter in unfinished reasoning is not an answer."""
     t = strip_thinking(text)
     if not t:
         return None
@@ -214,7 +224,9 @@ def extract_choice_letter(text: Optional[str], n_choices: int = 5) -> Optional[s
     found = set(_OPTION_LINE.findall(t))
     m = _OPTION_LINE.match(head)
     if m and m.group(1) in valid and len(found) == 1 and (not rest or not rest.split("\n", 1)[0].strip()):
-        return m.group(1)
+        return _stated_letter(t, valid) or m.group(1)
+    if cut:
+        return _stated_letter(t, valid)
     for pat in _WEAK_LETTER:
         ms = [x.upper() for x in pat.findall(t) if x.upper() in valid]
         if ms:
@@ -233,11 +245,16 @@ _PREFIX = re.compile(
 )
 _SHORT_MARK = re.compile(r"(?<![" + _TR_LETTER + r"])(?:[Cc]evap|CEVAP|[Yy]an[ıi]t|YANIT|[Aa]nswer)[ \t*]*[:：]")
 
+_NEXT_QUESTION = re.compile(r"^[ \t*#]*(?:Soru|Bilmece)[ \t*\d]*:", re.M)
+
 
 def extract_short_answer(text: Optional[str]) -> str:
     """First non-empty line after the last 'Cevap:' that has text after it, or of the whole output if there is
-    none; 'Cevap:' prefix and wrapping quotes/markdown removed."""
+    none; 'Cevap:' prefix and wrapping quotes/markdown removed. A next question the model made up is ignored."""
     t = strip_thinking(text)
+    nxt = _NEXT_QUESTION.search(t)
+    if nxt and t[:nxt.start()].strip(_STRIP_CHARS + " \t\r\n"):
+        t = t[:nxt.start()]
     for m in reversed(list(_SHORT_MARK.finditer(t))):
         if t[m.end():].strip(_STRIP_CHARS + " \t\r\n"):
             t = t[m.end():]
@@ -266,11 +283,20 @@ def ascii_exact_match(pred: str, golds: Iterable[str]) -> float:
 
 _NUMBER_WORDS = {w: str(i) for i, w in enumerate(
     ("sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on"))}
+_LARGER_NUMBERS = set("yirmi otuz kırk elli altmış yetmiş seksen doksan yüz bin milyon milyar trilyon".split())
 
 
 def number_words_to_digits(text: Optional[str]) -> str:
-    """normalize_text with sıfır..on written as digits, as the VQA metric does, so that '4' matches 'dört'."""
-    return " ".join(_NUMBER_WORDS.get(w, w) for w in normalize_text(text).split())
+    """normalize_text with sıfır..on written as digits, as the VQA metric does, so that '4' matches 'dört'. Parts
+    of a larger number ('on bir') stay words, and so do a final 'altı'/'yedi', often 'under'/'ate' ('masanın altı')."""
+    ws = normalize_text(text).split()
+    out = list(ws)
+    for i, w in enumerate(ws):
+        part = (i > 0 and (ws[i - 1] in _NUMBER_WORDS or ws[i - 1] in _LARGER_NUMBERS)) or \
+            (i + 1 < len(ws) and ws[i + 1] in _NUMBER_WORDS)
+        if w in _NUMBER_WORDS and not part and not (w in ("altı", "yedi") and 0 < i == len(ws) - 1):
+            out[i] = _NUMBER_WORDS[w]
+    return " ".join(out)
 
 
 def token_f1(pred: str, gold: str) -> float:

@@ -10,15 +10,14 @@ from .scorer import aggregate, export, format_table, load_meta, load_samples, sc
 
 
 def token_counter(meta):
-    """Lazy token counter with the run's own tokenizer; None if it cannot be loaded (the gate then treats
-    cut-off answers as format failures, as before v0.1.2)."""
-    if not (meta or {}).get("revision"):
-        return None
+    """Token counter with the run's own tokenizer (its default revision if the run did not pin one); None if it
+    cannot be loaded (the gate then treats cut-off answers as format failures, as before v0.1.2)."""
     try:
         from transformers import AutoTokenizer
-        tok = AutoTokenizer.from_pretrained(meta["model_id"], revision=meta["revision"])
+        tok = AutoTokenizer.from_pretrained(meta["model_id"], revision=meta.get("revision"))
     except Exception as e:
-        print(f"warning: tokenizer not loaded ({type(e).__name__}); cut-off answers count as format failures",
+        print(f"warning: tokenizer not loaded ({type(e).__name__}); cut-off answers and loops are not measured, "
+              "they count as format failures",
               file=sys.stderr)
         return None
     return lambda text: len(tok(text, add_special_tokens=False)["input_ids"])

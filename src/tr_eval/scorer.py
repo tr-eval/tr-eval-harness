@@ -15,8 +15,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import __version__
-from .constants import (BOOTSTRAP_B, BOOTSTRAP_SEED, DATASETS, DOMAINS, MAX_CUT_RATE, MCQ_TASKS, OLYMPIAD_GROUP,
-                        OLYMPIAD_GROUPS, PARSE_RATE_THRESHOLD, PRIMARY_METRIC, SYSTEM_PROMPT_SHA256, TASK_KEYS)
+from .constants import (BOOTSTRAP_B, BOOTSTRAP_SEED, DATASETS, DOMAINS, MAX_CUT_RATE, MAX_LOOP_RATE, MCQ_TASKS,
+                        OLYMPIAD_GROUP, OLYMPIAD_GROUPS, PARSE_RATE_THRESHOLD, PRIMARY_METRIC, SYSTEM_PROMPT_SHA256, TASK_KEYS)
 from .items import ItemScore, score_generation, score_loglik
 
 _SAMPLES_RE = re.compile(r"samples_(?P<task>.+?)_(?P<ts>\d{4}-\d{2}-\d{2}T[\d\-.:]+)\.jsonl$")
@@ -146,9 +146,10 @@ def _max_gen_toks(sample: dict) -> Optional[int]:
 
 
 def _looped(text: str) -> bool:
-    """True if the end of the text keeps repeating itself, i.e. compresses to under a fifth of its size."""
+    """True if the end of the text keeps repeating itself: it compresses to under a fifth of its size (short or
+    counting loops), or its last 120 characters occur at least three times in the text (long blocks)."""
     tail = text[-1500:].encode("utf-8")
-    return len(tail) > 300 and len(zlib.compress(tail)) < 0.2 * len(tail)
+    return len(tail) > 300 and (len(zlib.compress(tail)) < 0.2 * len(tail) or text.count(text[-120:]) >= 3)
 
 
 def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, timeout: float = 10.0,
@@ -173,11 +174,12 @@ def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, ti
             raw = json.dumps(lls)
         else:
             raw = _gen_text(s)
-            it = score_generation(task, doc, raw, exec_code=exec_code, timeout=timeout)
             limit = _max_gen_toks(s)
-            if count_tokens and limit:
-                # Tokenizing the text again can give slightly fewer tokens than were generated.
-                cut = count_tokens(raw) >= limit - max(2, limit // 100)
+            measured = bool(count_tokens and limit)
+            # Tokenizing the text again can give slightly fewer tokens than were generated.
+            cut = measured and count_tokens(raw) >= limit - max(2, limit // 100)
+            it = score_generation(task, doc, raw, exec_code=exec_code, timeout=timeout, cut=cut)
+            if measured:
                 it.extra.update(truncated=cut, looped=cut and _looped(raw))
         prompt = _prompt_of(s)
         gold = it.gold
@@ -287,23 +289,30 @@ def aggregate(records: List[Dict[str, Any]], *, B: int = BOOTSTRAP_B, seed: int 
         s, c, g = _arrays(recs)
         parse_rate = float(np.mean([r["parse_ok"] for r in recs]))
         # Unreadable cut-off answers count as wrong, but say nothing about the format: gate on the rest. A loop is
-        # the model's fault; if most answers were cut off without looping, the token limit is what was measured.
+        # the model's fault; if most answers were cut off without looping, the token limit is what was measured, and
+        # if nearly all of them loop, the setup is probably broken.
         extra = [json.loads(r["extra"] or "{}") for r in recs]
+        measured = any("truncated" in x for x in extra)
         looped = sum(x.get("looped") is True for x in extra)
         cut = [x for r, x in zip(recs, extra) if x.get("truncated") is True and not r["parse_ok"]]
         cut_rate = sum(x.get("looped") is not True for x in cut) / len(recs)
+        loop_cut_rate = len(cut) / len(recs) - cut_rate
         finished = len(recs) - len(cut)
         format_rate = sum(bool(r["parse_ok"]) for r in recs) / finished if finished else 0.0
         gate = "ok"
         if cut_rate > MAX_CUT_RATE:
             gate = "token-limit"
             limit_failures.append(task)
+        elif loop_cut_rate > MAX_LOOP_RATE:
+            gate = "loop-limit"
+            limit_failures.append(task)
         elif format_rate < parse_threshold:
             gate = "format-failure"
             failures.append(task)
         entry: Dict[str, Any] = {"n": len(recs), "metric": PRIMARY_METRIC[task], "parse_rate": parse_rate,
-                                 "format_rate": format_rate, "truncated_unparsed": len(cut), "cut_rate": cut_rate,
-                                 "loop_rate": looped / len(recs), "parse_gate": gate}
+                                 "format_rate": format_rate, "truncated_unparsed": len(cut) if measured else None,
+                                 "cut_rate": cut_rate if measured else None,
+                                 "loop_rate": looped / len(recs) if measured else None, "parse_gate": gate}
         if np.isnan(s).any():
             entry.update({"score": None, "score_norm": None, "ci95": None, "chance": None,
                           "note": "not scored (code execution disabled: pass --allow-code-exec)"})
@@ -396,7 +405,8 @@ def format_table(summary: Dict[str, Any]) -> str:
     for t, e in summary["tasks"].items():
         sc = "-" if e.get("score") is None else f"{e['score']:.3f}"
         nm = "-" if e.get("score_norm") is None else f"{e['score_norm']:.3f}"
-        lines.append(f"{t:<18}{e['n']:>6}{sc:>9}{nm:>9}{e['parse_rate']:>8.2f}{e['truncated_unparsed']:>6}{e['loop_rate']:>7.1%}  {e['parse_gate']}")
+        cut, loop = ("-", "-") if e["loop_rate"] is None else (e["truncated_unparsed"], f"{e['loop_rate']:.1%}")
+        lines.append(f"{t:<18}{e['n']:>6}{sc:>9}{nm:>9}{e['parse_rate']:>8.2f}{cut:>6}{loop:>7}  {e['parse_gate']}")
     lines.append("-" * 73)
     for d, e in summary["domains"].items():
         lines.append(f"  {d:<14}{'-' if e['score'] is None else format(e['score'], '.1f'):>8}")
@@ -414,6 +424,6 @@ def format_table(summary: Dict[str, Any]) -> str:
         lines.append("!! FORMAT-FAILURE (readable < %.0f%% of finished answers): %s"
                      % (100 * summary["parse_threshold"], ", ".join(summary["format_failures"])))
     if summary["limit_failures"]:
-        lines.append("!! TOKEN-LIMIT (over %.0f%% of answers cut off before an answer, without looping): %s"
-                     % (100 * MAX_CUT_RATE, ", ".join(summary["limit_failures"])))
+        lines.append("!! TOKEN-LIMIT / LOOP-LIMIT (cut off before an answer: over %.0f%% without looping, or over %.0f%% in a loop): %s"
+                     % (100 * MAX_CUT_RATE, 100 * MAX_LOOP_RATE, ", ".join(summary["limit_failures"])))
     return "\n".join(lines)

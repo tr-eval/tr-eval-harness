@@ -118,7 +118,7 @@ def test_gate_ignores_cut_off_answers_but_not_unreadable_ones():
 
 @pytest.mark.parametrize("cut,looped,gate", [
     (659, False, "ok"), (660, False, "token-limit"),       # 1319 items: 50% is the limit
-    (1200, True, "ok"), (1319, True, "format-failure"),    # loops are scored, unless nothing finished at all
+    (1187, True, "ok"), (1188, True, "loop-limit"),        # loops are scored up to 90%
 ])
 def test_mostly_cut_off_task_is_withheld(cut, looped, gate):
     recs = full_records()
@@ -127,9 +127,9 @@ def test_mostly_cut_off_task_is_withheld(cut, looped, gate):
             r.update(parse_ok=False, score=0.0, extra=json.dumps({"truncated": True, "looped": looped}))
     s = aggregate(recs, B=10)
     assert s["tasks"]["gsm8k_tr"]["parse_gate"] == gate and s["valid"] is (gate == "ok")
-    assert s["limit_failures"] == (["gsm8k_tr"] if gate == "token-limit" else [])
+    assert s["limit_failures"] == ([] if gate == "ok" else ["gsm8k_tr"])
     assert (s["tr_eval_score"] is None) is (gate != "ok") and s["flagged_domains"] == ([] if gate == "ok" else ["matematik"])
-    assert ("TOKEN-LIMIT" in format_table(s)) is (gate == "token-limit")
+    assert ("TOKEN-LIMIT" in format_table(s)) is (gate != "ok")
 
 
 def test_truncated_flag_needs_limit_and_tokenizer():
@@ -140,9 +140,17 @@ def test_truncated_flag_needs_limit_and_tokenizer():
     text = " ".join(str(i * 7919 % 10007) for i in range(400))             # does not repeat
     assert extra(text, 400) == extra(text, 404) == {"truncated": True, "looped": False}
     assert extra("aynı satır\n" * 200, 400) == {"truncated": True, "looped": True}
+    block = " ".join(str(i * 7919 % 10007) for i in range(350)) + "\n"     # a loop longer than 1500 characters
+    assert extra(block * 2, 700)["looped"] is False and extra(block * 3, 1050)["looped"] is True
     assert extra("aynı satır\n" * 200, 900) == {"truncated": False, "looped": False}
     assert extra("a " * 100, None) == extra("a " * 100, 100, None) == {}
     assert extra("aynı satır\n" * 200 + "Cevap: 1", 400)["looped"]        # readable answers count as loops too
+
+
+def test_unmeasured_cut_offs_are_not_reported_as_zero():
+    s = aggregate(full_records(), B=10)
+    assert s["tasks"]["gsm8k_tr"]["loop_rate"] is s["tasks"]["gsm8k_tr"]["cut_rate"] is None
+    assert "0.0%" not in format_table(s)
 
 
 def test_partial_or_failed_run_withholds_score():

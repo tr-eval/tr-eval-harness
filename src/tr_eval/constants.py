@@ -92,6 +92,7 @@ OLYMPIAD_GROUPS = ["bilgisayar", "fizik", "matematik"]
 
 PARSE_RATE_THRESHOLD = 0.90
 MAX_CUT_RATE = 0.50     # unreadable answers cut off at the token limit without looping
+MAX_LOOP_RATE = 0.90    # unreadable answers that looped until the limit: more than this is a broken setup
 BOOTSTRAP_B = 1000
 BOOTSTRAP_SEED = 42
 CODE_TIMEOUT_S = 10.0

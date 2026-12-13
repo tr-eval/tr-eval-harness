@@ -98,10 +98,11 @@ cells = [
         "                    'gate': v['parse_gate']} for k, v in S['tasks'].items()])\n"
         "display(df)\n"
         "print('TR-Eval:', S['tr_eval_score'], '| raw:', S['tr_eval_score_raw'], '| CI95:', S['ci95'])\n"
-        "print('complete:', S['complete'], '| valid:', S['valid'], '| format failures:', S['format_failures'])\n"
+        "print('complete:', S['complete'], '| valid:', S['valid'], '| format failures:', S['format_failures'],\n"
+        "      '| token/loop limit:', S['limit_failures'])\n"
         "print(f'wall-clock: lm-eval {RUN_SECONDS/60:.1f} min, notebook total {(time.time()-T0)/60:.1f} min')\n"
-        "if S['format_failures']:\n"
-        "    print('!! parse_rate < 90% -> inspect predictions.parquet raw_output before trusting any score')\n"),
+        "if S['format_failures'] or S['limit_failures']:\n"
+        "    print('!! score withheld (see the gate column) -> inspect predictions.parquet raw_output before trusting any score')\n"),
     new_code_cell(
         "# Optional: upload to HF (smoke runs go under smoke/, full runs under runs/)\n"
         "if PUSH_TO_HF:\n"

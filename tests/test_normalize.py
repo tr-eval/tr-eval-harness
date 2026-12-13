@@ -117,6 +117,8 @@ def test_has_explicit_number(text, exp):
     ("C\n\n**Açıklama:** Şık A yanlıştır.", 4, "C"), ("**B**\n\nAçıklama: seçenek D metinde yok.", 4, "B"),
     ("D) Polimorfik\n\nAçıklama: Şık A yanlıştır.", 4, "D"), ("C\nÇünkü doğru cevap A olamaz.", 4, "C"),
     ("A) yanlış.\n\nB) yanlış.\n\nDoğru şık C", 4, "C"), ("A\nCevap: B", 4, "B"),
+    ("A) seçeneği yanlıştır, metinde geçmiyor.\n\nDoğru cevap C'dir.", 4, "C"), ("A) yanlıştır.\n\nBu nedenle doğru şık C.", 4, "C"),
+    ("D) Polimorfik\n\nDoğru cevap A olamaz.", 4, "D"),
     ("İlk bakışta cevap: A gibi görünse de yanlıştır.\nSonuç: \\boxed{C}", 5, "C"),
 ])
 def test_extract_choice_letter(text, k, exp):
@@ -129,6 +131,16 @@ def test_extract_choice_letter_is_fast_on_blank_lines():
     assert time.perf_counter() - start < 5      # used to take minutes (regex backtracking)
 
 
+@pytest.mark.parametrize("text,exp", [
+    ("Adımlar.\nCevap: E) 37\n\nNot: ancak", "E"), ("B", "B"), ("C) Su\n\nAçıklama: çünkü", "C"),
+    ("Adımlar.\nBuna göre doğru cevap A) 10 olarak", "A"), ("Adımlar.\nDoğru seçenek E'dir:\nçünkü", "E"),
+    ('Adımlar.\nDoğru cevap "A) Sonsuz"', "A"), ("Adımlar.\nDoğru cevap `E) Hiçbiri` değildir. Programın", None),
+    ("Adımlar.\nHer harf için 4 seçenek (C, O, L, U)", None), ("Adımlar.\nSeçenek E: 11.6 kg", None),
+])
+def test_cut_off_answer_needs_a_stated_letter(text, exp):
+    assert extract_choice_letter(text, 5, cut=True) == exp
+
+
 def test_short_answer_and_f1():
     assert extract_short_answer("Cevap: Kaşık.\nAçıklama...") == "Kaşık"
     assert extract_short_answer("Doğru cevap: Kaşık.") == "Kaşık"
@@ -139,6 +151,10 @@ def test_short_answer_and_f1():
     assert extract_short_answer("Cevap: 5 mi?\nHayır.\nCevap:\n4") == "4"
     assert extract_short_answer("Kaşık\nCevap:") == "Kaşık"              # nothing after the marker
     assert extract_short_answer("Cevap: **") == extract_short_answer("Cevap:") == ""
+    # a next question made up by the model is not the answer
+    assert extract_short_answer("Ankara\n\nSoru: Fransa'nın başkenti?\nCevap: Paris") == "Ankara"
+    assert extract_short_answer("Cevap: kar\n**Bilmece 2:** x\nCevap: buz") == "kar"
+    assert extract_short_answer("Soru: Başkent?\nCevap: Ankara") == "Ankara"
     assert extract_short_answer("<think>Cevap: 3</think>Kaşık") == "Kaşık"
     assert max_f1("308 sayı", ["308"]) == pytest.approx(2 / 3)
     assert max_f1("İSTANBUL", ["istanbul", "x"]) == 1.0
@@ -146,6 +162,11 @@ def test_short_answer_and_f1():
 
 def test_number_words_match_digits_in_xquad_only():
     assert number_words_to_digits("Dört kişi, ON gün") == "4 kişi 10 gün" and number_words_to_digits("onlar") == "onlar"
+    for same in ("masanın altı", "on bir", "on bir kişi", "yüz dört kişi", "yirmi beş", "yemek yedi"):
+        assert number_words_to_digits(same) == same
+    assert number_words_to_digits("on milyon") == "10 milyon" and number_words_to_digits("beş ila on") == "5 ila 10"
+    assert score_generation("xquad_tr", {"answers": {"text": ["üçte iki"]}}, "Üçte iki.").score == 1.0
+    assert score_generation("xquad_tr", {"answers": {"text": ["yüz dört"]}}, "dört").score == pytest.approx(2 / 3)   # as plain F1
     xq = {"answers": {"text": ["dört"]}}
     for text in ("4", "dört", "Cevap: 4."):
         it = score_generation("xquad_tr", xq, text)
