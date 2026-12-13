@@ -58,7 +58,10 @@ def build_command(a: argparse.Namespace, tasks_dir: str) -> List[str]:
     else:
         margs.append(f"max_length={a.max_model_len}")
     if a.track == "instruct" and a.think == "off":
-        margs.append("enable_thinking=False")  # unverified on lm-eval 0.4.13 (spec §4) -> check in smoke test
+        margs.append("enable_thinking=False")
+    elif a.track == "instruct" and a.think == "on":
+        # lm-eval requires think_end_token here. Empty keeps the raw output: the scorer strips the thinking itself.
+        margs += ["enable_thinking=True", "think_end_token="]
     if a.extra_model_args:
         margs.append(a.extra_model_args)
     tasks = a.tasks or (GROUP_BASE if a.track == "base" else GROUP_INSTRUCT)
@@ -124,8 +127,8 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--gpu-memory-utilization", type=float, default=0.90)
     ap.add_argument("--max-model-len", type=int, default=8192)
     ap.add_argument("--batch-size", default="auto")
-    ap.add_argument("--think", choices=["off", "auto"], default="off",
-                    help="instruct only: 'off' (default) passes enable_thinking=False; 'auto' leaves template default")
+    ap.add_argument("--think", choices=["off", "on", "auto"], default="off",
+                    help="instruct only: 'off' (default) and 'on' pass enable_thinking; 'auto' leaves the template default")
     ap.add_argument("--extra-model-args", default=None)
     ap.add_argument("--use-cache", default=None, help="lm-eval sqlite cache path (resume)")
     ap.add_argument("--legacy-cli", action="store_true", help="call 'lm_eval --model ...' without 'run'")
@@ -152,7 +155,8 @@ def main(argv=None) -> int:
     rc = subprocess.call(cmd, env=env)
     meta = {
         "run_id": started.strftime("%Y%m%dT%H%M%SZ"), "model_id": a.model_id, "revision": a.revision,
-        "track": a.track, "limit": a.limit, "smoke_test": a.limit is not None, "backend": a.backend,
+        "track": a.track, "think": a.think if a.track == "instruct" else None,
+        "limit": a.limit, "smoke_test": a.limit is not None, "backend": a.backend,
         "command": cmd, "return_code": rc, "started_at": started.isoformat(),
         "finished_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
         "wall_clock_s": round(time.time() - start, 1), "gpu": _gpu_name(), "versions": _versions(),

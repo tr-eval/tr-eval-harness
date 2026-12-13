@@ -146,7 +146,10 @@ def test_run_command_tracks(root):
     assert "enable_thinking=False" in inst[inst.index("--model_args") + 1] and "tr_eval_v0_1_instruct" in inst
     inst_auto = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B", "--track", "instruct",
                                             "--think", "auto", "--output-dir", "o"]), tasks_dir)
-    assert "enable_thinking=False" not in inst_auto[inst_auto.index("--model_args") + 1]
+    assert "enable_thinking" not in inst_auto[inst_auto.index("--model_args") + 1]
+    inst_on = build_command(p.parse_args(["--model-id", "org/model", "--track", "instruct",
+                                          "--think", "on", "--output-dir", "o"]), tasks_dir)
+    assert "enable_thinking=True,think_end_token=" in inst_on[inst_on.index("--model_args") + 1]
     for bad in (
         ["--model-id", "org/m,trust_remote_code=True", "--track", "base"],
         ["--model-id", "../../etc", "--track", "base"],
@@ -155,6 +158,21 @@ def test_run_command_tracks(root):
     ):
         with pytest.raises(ValueError):
             build_command(p.parse_args(bad), tasks_dir)
+
+
+@pytest.mark.parametrize("args,think", [
+    (["--track", "instruct"], "off"), (["--track", "instruct", "--think", "on"], "on"),
+    (["--track", "instruct", "--think", "auto"], "auto"), (["--track", "base", "--think", "on"], None),
+])
+def test_meta_records_think(root, tmp_path, monkeypatch, args, think):
+    from tr_eval import run
+    monkeypatch.setattr(run, "lm_eval_cmd", lambda: ["lm-eval"])
+    monkeypatch.setattr(run.subprocess, "call", lambda cmd, env: 0)
+    out = tmp_path / "o"
+    assert run.main(["--model-id", "org/model", "--tasks-dir", os.path.join(root, "tasks"),
+                     "--output-dir", str(out), *args]) == 0
+    meta = json.loads((out / "meta.json").read_text())
+    assert meta["think"] == think
 
 
 def test_generated_yamls_match_gen_tasks(root):
