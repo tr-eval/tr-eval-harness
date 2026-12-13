@@ -32,6 +32,8 @@ def validate_args(a: argparse.Namespace) -> None:
         raise ValueError(f"invalid --revision: {a.revision!r}")
     if a.extra_model_args and "trust_remote_code" in a.extra_model_args.lower():
         raise ValueError("trust_remote_code is disabled for security")
+    if a.extra_model_args and "enable_thinking" in a.extra_model_args:
+        raise ValueError("use --think, so that meta.json records the thinking mode")
 
 
 def find_tasks_dir(explicit: Optional[str] = None) -> str:
@@ -58,14 +60,21 @@ def build_command(a: argparse.Namespace, tasks_dir: str) -> List[str]:
     else:
         margs.append(f"max_length={a.max_model_len}")
     if a.track == "instruct" and a.think == "off":
-        margs.append("enable_thinking=False")  # unverified on lm-eval 0.4.13 (spec §4) -> check in smoke test
-    if a.extra_model_args:
-        margs.append(a.extra_model_args)
+        margs.append("enable_thinking=False")
+    elif a.track == "instruct" and a.think == "on":
+        # lm-eval requires think_end_token here. Empty keeps the raw output: the scorer strips the thinking itself.
+        margs += ["enable_thinking=True", "think_end_token="]
     tasks = a.tasks or (GROUP_BASE if a.track == "base" else GROUP_INSTRUCT)
     cmd = lm_eval_cmd() + ([] if a.legacy_cli else ["run"])
-    cmd += ["--model", a.backend, "--model_args", ",".join(margs), "--tasks", tasks,
-            "--include_path", tasks_dir, "--seed", SEED, "--batch_size", str(a.batch_size),
+    cmd += ["--model", a.backend, "--model_args", ",".join(margs)]
+    if a.extra_model_args:
+        # A separate value: lm-eval parses the first one as JSON if it contains "{", as in attention_config={...}.
+        cmd.append(a.extra_model_args)
+    cmd += ["--tasks", tasks, "--include_path", tasks_dir, "--seed", SEED, "--batch_size", str(a.batch_size),
             "--log_samples", "--output_path", a.output_dir]
+    if a.backend == "vllm":
+        # lm-eval's default (False) makes vLLM return Gemma's indentation tokens as raw U+2581, so code never compiles.
+        cmd += ["--gen_kwargs", "spaces_between_special_tokens=True"]
     if a.track == "instruct":
         cmd += ["--apply_chat_template", "--system_instruction", SYSTEM_PROMPT]
     # Base track: never a chat template; stop sequences are pinned per task YAML.
@@ -121,8 +130,8 @@ def make_parser() -> argparse.ArgumentParser:
     ap.add_argument("--gpu-memory-utilization", type=float, default=0.90)
     ap.add_argument("--max-model-len", type=int, default=8192)
     ap.add_argument("--batch-size", default="auto")
-    ap.add_argument("--think", choices=["off", "auto"], default="off",
-                    help="instruct only: 'off' (default) passes enable_thinking=False; 'auto' leaves template default")
+    ap.add_argument("--think", choices=["off", "on", "auto"], default="off",
+                    help="instruct only: 'off' (default) and 'on' pass enable_thinking; 'auto' leaves the template default")
     ap.add_argument("--extra-model-args", default=None)
     ap.add_argument("--use-cache", default=None, help="lm-eval sqlite cache path (resume)")
     ap.add_argument("--legacy-cli", action="store_true", help="call 'lm_eval --model ...' without 'run'")
@@ -149,7 +158,8 @@ def main(argv=None) -> int:
     rc = subprocess.call(cmd, env=env)
     meta = {
         "run_id": started.strftime("%Y%m%dT%H%M%SZ"), "model_id": a.model_id, "revision": a.revision,
-        "track": a.track, "limit": a.limit, "smoke_test": a.limit is not None, "backend": a.backend,
+        "track": a.track, "think": a.think if a.track == "instruct" else None,
+        "limit": a.limit, "smoke_test": a.limit is not None, "backend": a.backend,
         "command": cmd, "return_code": rc, "started_at": started.isoformat(),
         "finished_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
         "wall_clock_s": round(time.time() - start, 1), "gpu": _gpu_name(), "versions": _versions(),

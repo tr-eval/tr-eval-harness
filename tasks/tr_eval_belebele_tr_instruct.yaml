@@ -12,7 +12,7 @@ process_results: !function utils.belebele_instruct_process_results
 num_fewshot: 0
 generation_kwargs:
   until: []
-  max_gen_toks: 16
+  max_gen_toks: 256
   do_sample: false
   temperature: 0.0
 metric_list:

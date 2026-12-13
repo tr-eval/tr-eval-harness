@@ -9,7 +9,7 @@ from . import docs as D
 from .code_exec import extract_program, run_suite
 from .constants import MCQ_TASKS
 from .normalize import (ascii_exact_match, exact_match, extract_answer_number, extract_choice_letter,
-                        extract_short_answer, has_explicit_number, max_f1, numbers_equal)
+                        extract_short_answer, has_explicit_number, max_f1, number_words_to_digits, numbers_equal)
 
 
 @dataclass
@@ -28,7 +28,8 @@ class ItemScore:
 
 
 def score_generation(task: str, doc: Dict[str, Any], text: str, *, exec_code: bool = False,
-                     timeout: float = 10.0) -> ItemScore:
+                     timeout: float = 10.0, cut: bool = False) -> ItemScore:
+    """cut: the answer was stopped by the token limit."""
     text = text or ""
     if task == "gsm8k_tr":
         pred = extract_answer_number(text)
@@ -37,15 +38,17 @@ def score_generation(task: str, doc: Dict[str, Any], text: str, *, exec_code: bo
                          pred is not None and has_explicit_number(text), pred, gold)
     if task in MCQ_TASKS:
         _, letters, gidx = D.mcq_view(task, doc)
-        pred = extract_choice_letter(text, len(letters))
+        pred = extract_choice_letter(text, len(letters), cut)
         gold = letters[gidx]
         return ItemScore(float(pred == gold), pred is not None, pred, gold,
                          chance=1.0 / len(letters), n_choices=len(letters))
     if task == "xquad_tr":
         pred = extract_short_answer(text)
         golds = D.xquad_golds(doc)
-        return ItemScore(max_f1(pred, golds), bool(pred), pred, golds,
-                         extra={"exact_match": exact_match(pred, golds)})
+        p, gs = number_words_to_digits(pred), [number_words_to_digits(g) for g in golds]
+        # The better of the plain and the number-converted match, so converting never costs an answer points.
+        return ItemScore(max(max_f1(pred, golds), max_f1(p, gs)), bool(pred), pred, golds,
+                         extra={"exact_match": max(exact_match(pred, golds), exact_match(p, gs))})
     if task == "bilmecebench_tr":
         pred = extract_short_answer(text)
         golds = D.bilmece_golds(doc)

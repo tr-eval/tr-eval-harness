@@ -51,7 +51,7 @@ def fewshot(n, samples_fn=None, split=None):
 
 
 INSTR = "num_fewshot: 0\n"  # instruct track is 0-shot with the model's chat template
-MC_LET_GEN = gen_kwargs([], 16)
+MC_LET_GEN = gen_kwargs([], 256)  # a letter is asked for, but some models explain first
 files = []
 
 # GSM8K-TR ----------------------------------------------------------------------------------------

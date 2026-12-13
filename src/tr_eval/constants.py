@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 # Pinned instruct-track system prompt (spec §4). Its sha256 is written to meta/summary.
 SYSTEM_PROMPT = "Sen yardımsever bir asistansın. Soruları Türkçe, kısa ve doğru yanıtla."
@@ -91,6 +91,8 @@ OLYMPIAD_GROUP = {
 OLYMPIAD_GROUPS = ["bilgisayar", "fizik", "matematik"]
 
 PARSE_RATE_THRESHOLD = 0.90
+MAX_CUT_RATE = 0.50     # unreadable answers cut off at the token limit without looping
+MAX_LOOP_RATE = 0.90    # unreadable answers that looped until the limit: more than this is a broken setup
 BOOTSTRAP_B = 1000
 BOOTSTRAP_SEED = 42
 CODE_TIMEOUT_S = 10.0

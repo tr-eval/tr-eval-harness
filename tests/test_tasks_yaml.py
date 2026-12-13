@@ -109,7 +109,7 @@ def test_fewshot_settings_match_spec():
     assert gm["tr_eval_gsm8k_tr"] == 512 and gm["tr_eval_gsm8k_tr_instruct"] == 1024
     assert gm["tr_eval_olympiad_tr_fizik_instruct"] == 3072 and gm["tr_eval_xquad_tr"] == 64
     assert gm["tr_eval_humanevalplus_tr"] == 768 and gm["tr_eval_bilmecebench_tr"] == 16
-    assert gm["tr_eval_bilmecebench_tr_instruct"] == 32 and gm["tr_eval_arc_tr_instruct"] == 16
+    assert gm["tr_eval_bilmecebench_tr_instruct"] == 32 and gm["tr_eval_arc_tr_instruct"] == gm["tr_eval_belebele_tr_instruct"] == 256
     assert TASKS["tr_eval_gsm8k_tr"]["generation_kwargs"]["until"] == ["\n\nSoru:", "Soru:"]
     assert TASKS["tr_eval_humanevalplus_tr"]["generation_kwargs"]["until"] == ["\ndef ", "\nclass ", "\nif __name__", "\nprint(", "\n#"]
 
@@ -135,6 +135,10 @@ def test_run_command_tracks(root):
     base = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B-Base", "--track", "base", "--limit", "25",
                                        "--output-dir", "o"]), tasks_dir)
     assert "--apply_chat_template" not in base and "tr_eval_v0_1" in base and "--log_samples" in base
+    assert base[base.index("--gen_kwargs") + 1] == "spaces_between_special_tokens=True"     # Gemma indentation
+    hf = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B", "--track", "base", "--backend", "hf",
+                                     "--output-dir", "o"]), tasks_dir)
+    assert "--gen_kwargs" not in hf                                       # a vLLM-only option
     assert base[base.index("--seed") + 1] == "0,1234,1234,1234" and base[base.index("--limit") + 1] == "25"
     inst = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B", "--track", "instruct", "--output-dir", "o"]),
                          tasks_dir)
@@ -142,15 +146,39 @@ def test_run_command_tracks(root):
     assert "enable_thinking=False" in inst[inst.index("--model_args") + 1] and "tr_eval_v0_1_instruct" in inst
     inst_auto = build_command(p.parse_args(["--model-id", "Qwen/Qwen3-8B", "--track", "instruct",
                                             "--think", "auto", "--output-dir", "o"]), tasks_dir)
-    assert "enable_thinking=False" not in inst_auto[inst_auto.index("--model_args") + 1]
+    assert "enable_thinking" not in inst_auto[inst_auto.index("--model_args") + 1]
+    inst_on = build_command(p.parse_args(["--model-id", "org/model", "--track", "instruct",
+                                          "--think", "on", "--output-dir", "o"]), tasks_dir)
+    assert "enable_thinking=True,think_end_token=" in inst_on[inst_on.index("--model_args") + 1]
+    extra = 'attention_config={"flash_attn_version":2}'
+    nested = build_command(p.parse_args(["--model-id", "org/model", "--track", "base", "--extra-model-args", extra,
+                                         "--output-dir", "o"]), tasks_dir)
+    i = nested.index("--model_args")
+    assert "{" not in nested[i + 1] and nested[i + 2:i + 4] == [extra, "--tasks"]
     for bad in (
         ["--model-id", "org/m,trust_remote_code=True", "--track", "base"],
         ["--model-id", "../../etc", "--track", "base"],
         ["--model-id", "Qwen/Qwen3-8B", "--track", "base", "--revision", "main,trust_remote_code=True"],
         ["--model-id", "Qwen/Qwen3-8B", "--track", "base", "--extra-model-args", "trust_remote_code=True"],
+        ["--model-id", "Qwen/Qwen3-8B", "--track", "instruct", "--extra-model-args", "enable_thinking=True"],
     ):
         with pytest.raises(ValueError):
             build_command(p.parse_args(bad), tasks_dir)
+
+
+@pytest.mark.parametrize("args,think", [
+    (["--track", "instruct"], "off"), (["--track", "instruct", "--think", "on"], "on"),
+    (["--track", "instruct", "--think", "auto"], "auto"), (["--track", "base", "--think", "on"], None),
+])
+def test_meta_records_think(root, tmp_path, monkeypatch, args, think):
+    from tr_eval import run
+    monkeypatch.setattr(run, "lm_eval_cmd", lambda: ["lm-eval"])
+    monkeypatch.setattr(run.subprocess, "call", lambda cmd, env: 0)
+    out = tmp_path / "o"
+    assert run.main(["--model-id", "org/model", "--tasks-dir", os.path.join(root, "tasks"),
+                     "--output-dir", str(out), *args]) == 0
+    meta = json.loads((out / "meta.json").read_text())
+    assert meta["think"] == think
 
 
 def test_generated_yamls_match_gen_tasks(root):

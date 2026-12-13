@@ -101,6 +101,58 @@ def test_parse_rate_gate_flags_silent_zero():
     assert ok["valid"] and ok["tr_eval_score"] is not None
 
 
+def test_gate_ignores_cut_off_answers_but_not_unreadable_ones():
+    def run(extra):
+        recs = full_records(parse_fail_task="gsm8k_tr")
+        for r in recs:
+            if not r["parse_ok"]:
+                r["extra"] = json.dumps(extra)
+        return aggregate(recs, B=10)
+    cut = run({"truncated": True, "looped": True})
+    e = cut["tasks"]["gsm8k_tr"]
+    assert cut["valid"] and cut["tr_eval_score"] == run({})["tr_eval_score_raw"]      # still scored as wrong
+    assert e["parse_rate"] == pytest.approx(0.5, abs=1e-3) and e["format_rate"] == 1.0 and e["truncated_unparsed"] == 659
+    assert e["loop_rate"] == pytest.approx(0.5, abs=1e-3) and e["cut_rate"] == 0 and "TOKEN-LIMIT" not in format_table(cut)
+    assert not run({"truncated": False})["valid"] and not run({})["valid"]
+
+
+@pytest.mark.parametrize("cut,looped,gate", [
+    (659, False, "ok"), (660, False, "token-limit"),       # 1319 items: 50% is the limit
+    (1187, True, "ok"), (1188, True, "loop-limit"),        # loops are scored up to 90%
+])
+def test_mostly_cut_off_task_is_withheld(cut, looped, gate):
+    recs = full_records()
+    for r in recs:
+        if r["task"] == "gsm8k_tr" and r["doc_id"] < cut:
+            r.update(parse_ok=False, score=0.0, extra=json.dumps({"truncated": True, "looped": looped}))
+    s = aggregate(recs, B=10)
+    assert s["tasks"]["gsm8k_tr"]["parse_gate"] == gate and s["valid"] is (gate == "ok")
+    assert s["limit_failures"] == ([] if gate == "ok" else ["gsm8k_tr"])
+    assert (s["tr_eval_score"] is None) is (gate != "ok") and s["flagged_domains"] == ([] if gate == "ok" else ["matematik"])
+    assert ("TOKEN-LIMIT" in format_table(s)) is (gate != "ok")
+
+
+def test_truncated_flag_needs_limit_and_tokenizer():
+    def extra(text, limit, count=lambda t: len(t.split())):
+        row = {"doc_id": 0, "doc": {"answer": "#### 1"}, "filtered_resps": [text],
+               "arguments": {"gen_args_0": {"arg_0": "p", "arg_1": {"max_gen_toks": limit} if limit else {}}}}
+        return json.loads(score_samples({"tr_eval_gsm8k_tr": [row]}, count_tokens=count)[0]["extra"])
+    text = " ".join(str(i * 7919 % 10007) for i in range(400))             # does not repeat
+    assert extra(text, 400) == extra(text, 404) == {"truncated": True, "looped": False}
+    assert extra("aynı satır\n" * 200, 400) == {"truncated": True, "looped": True}
+    block = " ".join(str(i * 7919 % 10007) for i in range(350)) + "\n"     # a loop longer than 1500 characters
+    assert extra(block * 2, 700)["looped"] is False and extra(block * 3, 1050)["looped"] is True
+    assert extra("aynı satır\n" * 200, 900) == {"truncated": False, "looped": False}
+    assert extra("a " * 100, None) == extra("a " * 100, 100, None) == {}
+    assert extra("aynı satır\n" * 200 + "Cevap: 1", 400)["looped"]        # readable answers count as loops too
+
+
+def test_unmeasured_cut_offs_are_not_reported_as_zero():
+    s = aggregate(full_records(), B=10)
+    assert s["tasks"]["gsm8k_tr"]["loop_rate"] is s["tasks"]["gsm8k_tr"]["cut_rate"] is None
+    assert "0.0%" not in format_table(s)
+
+
 def test_partial_or_failed_run_withholds_score():
     full = full_records()
     assert aggregate(full, B=10, meta={"return_code": 0})["complete"]

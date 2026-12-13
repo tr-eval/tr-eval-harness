@@ -133,6 +133,8 @@ def xquad_golds(doc: Doc) -> List[str]:
 def bilmece_golds(doc: Doc) -> List[str]:
     """Primary gold is the full answer; '/'-separated alternatives are also accepted."""
     ans = str(doc["answer"]).strip()
+    if ans == "RÜZG":                # cut off at 'Â' in the pinned dataset (2 riddles)
+        ans = "RÜZGAR/RÜZGÂR"
     alts = [a.strip() for a in ans.split("/") if a.strip()]
     return [ans] + [a for a in alts if a != ans]
 
