@@ -42,7 +42,8 @@ lm-evaluation-harness **0.4.13** yalnızca üretir/loglikelihood hesaplar ve `--
 pip install -e ".[vllm,hf]"          # lm-eval==0.4.13, vllm==0.35.0
 tr-eval-run --model-id Qwen/Qwen3-8B-Base --track base --limit 25 --output-dir out/qwen3-8b-base/base
 tr-eval-score --samples-dir out/qwen3-8b-base/base --allow-code-exec
-# Instruct (--think off varsayılandır; on düşünmeyi açar, auto şablona bırakır; seçim meta.json'a `think` olarak yazılır):
+# Instruct (--think off varsayılandır; on düşünmeyi açar, auto şablona bırakır; seçim meta.json'a `think` olarak yazılır).
+# --think on için görev sınırları kısadır: tasks/ klasörünü kopyala, max_gen_toks değerlerini büyüt, --tasks-dir ile ver.
 tr-eval-run --model-id Qwen/Qwen3-8B --track instruct
 ```
 Çıktılar: `scored/summary.json` ve `scored/predictions.parquet` (HF `tr-eval/results-v0.1` şemasına uygun).

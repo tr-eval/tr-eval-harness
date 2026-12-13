@@ -155,6 +155,7 @@ def test_run_command_tracks(root):
         ["--model-id", "../../etc", "--track", "base"],
         ["--model-id", "Qwen/Qwen3-8B", "--track", "base", "--revision", "main,trust_remote_code=True"],
         ["--model-id", "Qwen/Qwen3-8B", "--track", "base", "--extra-model-args", "trust_remote_code=True"],
+        ["--model-id", "Qwen/Qwen3-8B", "--track", "instruct", "--extra-model-args", "enable_thinking=True"],
     ):
         with pytest.raises(ValueError):
             build_command(p.parse_args(bad), tasks_dir)

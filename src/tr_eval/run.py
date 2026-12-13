@@ -32,6 +32,8 @@ def validate_args(a: argparse.Namespace) -> None:
         raise ValueError(f"invalid --revision: {a.revision!r}")
     if a.extra_model_args and "trust_remote_code" in a.extra_model_args.lower():
         raise ValueError("trust_remote_code is disabled for security")
+    if a.extra_model_args and "enable_thinking" in a.extra_model_args:
+        raise ValueError("use --think, so that meta.json records the thinking mode")
 
 
 def find_tasks_dir(explicit: Optional[str] = None) -> str:
