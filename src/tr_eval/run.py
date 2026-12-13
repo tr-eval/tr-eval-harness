@@ -144,6 +144,7 @@ def main(argv=None) -> int:
     os.makedirs(a.output_dir, exist_ok=True)
     env = dict(os.environ)
     env.setdefault("TOKENIZERS_PARALLELISM", "false")
+    env.setdefault("VLLM_MAX_STOP_STRINGS", "16")
     start, started = time.time(), _dt.datetime.now(_dt.timezone.utc)
     rc = subprocess.call(cmd, env=env)
     meta = {
