@@ -150,6 +150,11 @@ def test_run_command_tracks(root):
     inst_on = build_command(p.parse_args(["--model-id", "org/model", "--track", "instruct",
                                           "--think", "on", "--output-dir", "o"]), tasks_dir)
     assert "enable_thinking=True,think_end_token=" in inst_on[inst_on.index("--model_args") + 1]
+    extra = 'attention_config={"flash_attn_version":2}'
+    nested = build_command(p.parse_args(["--model-id", "org/model", "--track", "base", "--extra-model-args", extra,
+                                         "--output-dir", "o"]), tasks_dir)
+    i = nested.index("--model_args")
+    assert "{" not in nested[i + 1] and nested[i + 2:i + 4] == [extra, "--tasks"]
     for bad in (
         ["--model-id", "org/m,trust_remote_code=True", "--track", "base"],
         ["--model-id", "../../etc", "--track", "base"],

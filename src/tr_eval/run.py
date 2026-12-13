@@ -64,12 +64,13 @@ def build_command(a: argparse.Namespace, tasks_dir: str) -> List[str]:
     elif a.track == "instruct" and a.think == "on":
         # lm-eval requires think_end_token here. Empty keeps the raw output: the scorer strips the thinking itself.
         margs += ["enable_thinking=True", "think_end_token="]
-    if a.extra_model_args:
-        margs.append(a.extra_model_args)
     tasks = a.tasks or (GROUP_BASE if a.track == "base" else GROUP_INSTRUCT)
     cmd = lm_eval_cmd() + ([] if a.legacy_cli else ["run"])
-    cmd += ["--model", a.backend, "--model_args", ",".join(margs), "--tasks", tasks,
-            "--include_path", tasks_dir, "--seed", SEED, "--batch_size", str(a.batch_size),
+    cmd += ["--model", a.backend, "--model_args", ",".join(margs)]
+    if a.extra_model_args:
+        # A separate value: lm-eval parses the first one as JSON if it contains "{", as in attention_config={...}.
+        cmd.append(a.extra_model_args)
+    cmd += ["--tasks", tasks, "--include_path", tasks_dir, "--seed", SEED, "--batch_size", str(a.batch_size),
             "--log_samples", "--output_path", a.output_dir]
     if a.backend == "vllm":
         # lm-eval's default (False) makes vLLM return Gemma's indentation tokens as raw U+2581, so code never compiles.
