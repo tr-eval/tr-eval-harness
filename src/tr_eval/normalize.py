@@ -250,7 +250,8 @@ _NEXT_QUESTION = re.compile(r"^[ \t*#]*(?:Soru|Bilmece)[ \t*\d]*:", re.M)
 
 def extract_short_answer(text: Optional[str]) -> str:
     """First non-empty line after the last 'Cevap:' that has text after it, or of the whole output if there is
-    none; 'Cevap:' prefix and wrapping quotes/markdown removed. A next question the model made up is ignored."""
+    none; 'Cevap:' prefix and wrapping quotes/markdown removed. A line ending with ':' that has text below it
+    ('Bağlamdaki bilgiye göre:') introduces the answer and is skipped. A next question the model made up is ignored."""
     t = strip_thinking(text)
     nxt = _NEXT_QUESTION.search(t)
     if nxt and t[:nxt.start()].strip(_STRIP_CHARS + " \t\r\n"):
@@ -259,6 +260,7 @@ def extract_short_answer(text: Optional[str]) -> str:
         if t[m.end():].strip(_STRIP_CHARS + " \t\r\n"):
             t = t[m.end():]
             break
+    intro = ""
     for line in t.split("\n"):
         line = line.strip()
         if not line:
@@ -266,9 +268,11 @@ def extract_short_answer(text: Optional[str]) -> str:
         line = _PREFIX.sub("", line)
         line = line.strip().strip(_STRIP_CHARS).strip()
         line = re.sub(r"[.!。]+$", "", line).strip().strip(_STRIP_CHARS).strip()
-        if line:
+        if line.endswith((":", "：")):
+            intro = intro or line
+        elif line:
             return line
-    return ""
+    return intro
 
 
 def exact_match(pred: str, golds: Iterable[str]) -> float:

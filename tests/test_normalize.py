@@ -156,6 +156,12 @@ def test_short_answer_and_f1():
     assert extract_short_answer("Cevap: kar\n**Bilmece 2:** x\nCevap: buz") == "kar"
     assert extract_short_answer("Soru: Başkent?\nCevap: Ankara") == "Ankara"
     assert extract_short_answer("<think>Cevap: 3</think>Kaşık") == "Kaşık"
+    # a line that only introduces the answer is skipped, unless nothing follows it
+    assert extract_short_answer("Bağlamdaki bilgiye göre:\n**17.786.419**") == "17.786.419"
+    assert extract_short_answer("**Bağlama göre:**\n\nŞunlardır:\n* Kaşık\n* Çatal") == "Kaşık"
+    assert extract_short_answer("Cevap: Bağlama göre:\n4") == "4"
+    assert extract_short_answer("Oran 3:") == extract_short_answer("Oran 3:\n**") == "Oran 3:"
+    assert extract_short_answer("Oran 3:1\nAçıklama") == "Oran 3:1"
     assert max_f1("308 sayı", ["308"]) == pytest.approx(2 / 3)
     assert max_f1("İSTANBUL", ["istanbul", "x"]) == 1.0
 
