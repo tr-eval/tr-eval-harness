@@ -10,8 +10,8 @@ cells = [
     new_markdown_cell(
         "# tr-eval v0.1 — Colab smoke test\n\n"
         "Google AI Ultra Colab · **A100 80GB** (önerilen) veya H100 80GB · Runtime → Change runtime type → GPU.\n\n"
-        "1. Colab **Secrets**'a ekle: HF_TOKEN (gated modeller ve isteğe bağlı HF push için) ve GH_TOKEN "
-        "(repo private olduğu için; fine-grained, tr-eval/tr-eval-harness'e read-only Contents yetkisi yeterli).\n"
+        "1. Colab **Secrets**'a HF_TOKEN ekle (gated modeller ve isteğe bağlı HF push için). "
+        "GH_TOKEN yalnızca repo private ise gerekir.\n"
         "2. Aşağıdaki parametreleri ayarla, **Runtime → Run all**.\n\n"
         "Smoke test (LIMIT=25) her (alt) görevden 25 item koşar; Olimpiyat 5 alt-görev olduğu için 125 item. "
         "Smoke sonuçları skor değildir, yalnızca pipeline sağlığını (parse_rate, süre) gösterir.\n\n"
@@ -58,7 +58,7 @@ cells = [
         "    pass\n"
         "print('HF_TOKEN:', bool(os.environ.get('HF_TOKEN')), '| GH_TOKEN:', bool(os.environ.get('GH_TOKEN')))\n"),
     new_code_cell(
-        "# Clone (private repo -> GH_TOKEN via extraheader so it is not persisted in .git/config)\n"
+        "# Clone (GH_TOKEN, if set, goes via extraheader so it is not persisted in .git/config)\n"
         "if not os.path.isdir('tr-eval-harness'):\n"
         "    import base64\n"
         "    git_cmd = ['git']\n"
