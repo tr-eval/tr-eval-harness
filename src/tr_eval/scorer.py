@@ -145,6 +145,12 @@ def _max_gen_toks(sample: dict) -> Optional[int]:
         return None
 
 
+def max_model_len(meta: Optional[Dict[str, Any]]) -> Optional[int]:
+    """Context size the run passed to lm-eval (--extra-model-args comes last and wins)."""
+    found = re.findall(r"\b(?:max_model_len|max_length)=(\d+)", " ".join((meta or {}).get("command") or []))
+    return int(found[-1]) if found else None
+
+
 def _looped(text: str) -> bool:
     """True if the end of the text keeps repeating itself: it compresses to under a fifth of its size (short or
     counting loops), or its last 120 characters occur at least three times in the text (long blocks)."""
@@ -154,8 +160,10 @@ def _looped(text: str) -> bool:
 
 def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, timeout: float = 10.0,
                   workers: Optional[int] = None,
-                  count_tokens: Optional[Callable[[str], int]] = None) -> List[Dict[str, Any]]:
-    """count_tokens (model tokenizer) marks answers that were cut off at the token limit, and which of them looped."""
+                  count_tokens: Optional[Callable[[str], int]] = None,
+                  context_len: Optional[int] = None) -> List[Dict[str, Any]]:
+    """count_tokens (model tokenizer) marks answers that were cut off at the token limit, and which of them looped;
+    with context_len (the run's max_model_len) also the prompts that lost their beginning."""
     jobs = []
     for lm_task, rows in samples.items():
         try:
@@ -172,9 +180,11 @@ def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, ti
             lls = _logliks(s)
             it: ItemScore = score_loglik(task, doc, lls, _choice_strings(s))
             raw = json.dumps(lls)
+            # vLLM needs room for one more token than the longest choice.
+            room = 1 + max((count_tokens(c) for c in _choice_strings(s) or []), default=0) if count_tokens else None
         else:
             raw = _gen_text(s)
-            limit = _max_gen_toks(s)
+            limit = room = _max_gen_toks(s)
             measured = bool(count_tokens and limit)
             # Tokenizing the text again can give slightly fewer tokens than were generated.
             cut = measured and count_tokens(raw) >= limit - max(2, limit // 100)
@@ -182,6 +192,11 @@ def score_samples(samples: Dict[str, List[dict]], *, exec_code: bool = False, ti
             if measured:
                 it.extra.update(truncated=cut, looped=cut and _looped(raw))
         prompt = _prompt_of(s)
+        if count_tokens and context_len and room:
+            # lm-eval cuts the prompt from the left if it does not fit. There are never more tokens than bytes, so
+            # most prompts need no tokenizer call.
+            it.extra["context_truncated"] = (len(prompt.encode("utf-8")) + room > context_len
+                                             and count_tokens(prompt) + room > context_len)
         gold = it.gold
         return {
             "task": task, "lm_eval_task": lm_task, "track": track, "split": split,
@@ -312,7 +327,9 @@ def aggregate(records: List[Dict[str, Any]], *, B: int = BOOTSTRAP_B, seed: int 
         entry: Dict[str, Any] = {"n": len(recs), "metric": PRIMARY_METRIC[task], "parse_rate": parse_rate,
                                  "format_rate": format_rate, "truncated_unparsed": len(cut) if measured else None,
                                  "cut_rate": cut_rate if measured else None,
-                                 "loop_rate": looped / len(recs) if measured else None, "parse_gate": gate}
+                                 "loop_rate": looped / len(recs) if measured else None,
+                                 "context_truncated": sum(x["context_truncated"] for x in extra)
+                                 if all("context_truncated" in x for x in extra) else None, "parse_gate": gate}
         if np.isnan(s).any():
             entry.update({"score": None, "score_norm": None, "ci95": None, "chance": None,
                           "note": "not scored (code execution disabled: pass --allow-code-exec)"})
@@ -363,6 +380,9 @@ def aggregate(records: List[Dict[str, Any]], *, B: int = BOOTSTRAP_B, seed: int 
         "format_failures": failures, "limit_failures": limit_failures,
         "flagged_domains": [d for d, ts in DOMAINS.items() if any(t in failures + limit_failures for t in ts)],
         "n_items": len(records),
+        # Prompts that lost their beginning because prompt + answer limit is over the context (#3); None = not measured.
+        "context_truncated": None if any(e["context_truncated"] is None for e in tasks_out.values())
+        else sum(e["context_truncated"] for e in tasks_out.values()),
         "domains": {d: {"score": domains[d], "tasks": DOMAINS[d],
                         "ci95": _ci(bdom[d]) if bdom[d] is not None else None} for d in DOMAINS},
         "tasks": tasks_out,
@@ -415,6 +435,8 @@ def format_table(summary: Dict[str, Any]) -> str:
     lines.append(f"TR-Eval: {r2(summary['tr_eval_score'])} (raw {r2(summary['tr_eval_score_raw'])}, "
                  f"CI95 {None if ci is None else [r2(x) for x in ci]}, complete={summary['complete']}, "
                  f"valid={summary['valid']})")
+    if summary["context_truncated"]:
+        lines.append(f"prompts that lost their beginning (over the context length): {summary['context_truncated']}")
     if summary["run_failed"]:
         lines.append("!! lm-eval exited with an error: score withheld")
     if summary["incomplete_tasks"]:

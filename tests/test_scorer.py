@@ -7,7 +7,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from tr_eval.constants import DATASETS, DOMAINS, N_SCORED_TOTAL, OLYMPIAD_GROUP, SYSTEM_PROMPT_SHA256, TASK_KEYS
-from tr_eval.scorer import (_norm, aggregate, bootstrap_indices, combine, format_table, load_samples,
+from tr_eval.scorer import (_norm, aggregate, bootstrap_indices, combine, format_table, load_samples, max_model_len,
                             parse_task_name, score_samples, task_value)
 from tr_eval.score_cli import main as score_main
 
@@ -145,6 +145,30 @@ def test_truncated_flag_needs_limit_and_tokenizer():
     assert extra("aynı satır\n" * 200, 900) == {"truncated": False, "looped": False}
     assert extra("a " * 100, None) == extra("a " * 100, 100, None) == {}
     assert extra("aynı satır\n" * 200 + "Cevap: 1", 400)["looped"]        # readable answers count as loops too
+
+
+def test_prompts_over_the_context_are_counted():
+    meta = {"command": ["lm-eval", "--model_args", "pretrained=m,max_model_len=100,seed=1234"]}
+    assert max_model_len(meta) == 100 and max_model_len({}) is max_model_len(None) is None
+    assert max_model_len({"command": meta["command"] + ["max_model_len=200"]}) == 200      # --extra-model-args
+
+    def gen(i, words):
+        return {"doc_id": i, "doc": {"answer": "#### 1"}, "filtered_resps": ["Cevap: 1"],
+                "arguments": {"gen_args_0": {"arg_0": "kelime " * words, "arg_1": {"max_gen_toks": 40}}}}
+
+    def mcq(i, words):
+        doc = {"answer_letter": "A", "choice_values": "A) 1\nB) 2", "has_choices": "true", "has_answer": "true",
+               "has_figure": "false"}
+        return {"doc_id": i, "doc": doc, "arguments": [["kelime " * words, " A"], ["kelime " * words, " B"]],
+                "filtered_resps": [["-1", "False"], ["-2", "False"]]}
+
+    samples = {"tr_eval_gsm8k_tr": [gen(0, 60), gen(1, 61), gen(2, 5)], "tr_eval_olympiad_tr_fizik": [mcq(0, 98), mcq(1, 99)]}
+    s = aggregate(score_samples(samples, count_tokens=lambda t: len(t.split()), context_len=100), B=10)
+    assert s["tasks"]["gsm8k_tr"]["context_truncated"] == s["tasks"]["olympiad_tr"]["context_truncated"] == 1
+    assert s["context_truncated"] == 2 and "lost their beginning (over the context length): 2" in format_table(s)
+    for kwargs in ({}, {"count_tokens": len}, {"context_len": 100}):                        # not measured is not 0
+        s = aggregate(score_samples(samples, **kwargs), B=10)
+        assert s["context_truncated"] is s["tasks"]["gsm8k_tr"]["context_truncated"] is None
 
 
 def test_unmeasured_cut_offs_are_not_reported_as_zero():
