@@ -6,7 +6,7 @@ import os
 import sys
 
 from .constants import BOOTSTRAP_B, BOOTSTRAP_SEED, CODE_TIMEOUT_S, PARSE_RATE_THRESHOLD
-from .scorer import aggregate, export, format_table, load_meta, load_samples, score_samples
+from .scorer import aggregate, export, format_table, load_meta, load_samples, max_model_len, score_samples
 
 
 def token_counter(meta):
@@ -47,7 +47,7 @@ def main(argv=None) -> int:
             return 1
         meta = load_meta(a.samples_dir, a.track)
         recs = score_samples(samples, exec_code=a.allow_code_exec, timeout=a.code_timeout,
-                             count_tokens=token_counter(meta))
+                             count_tokens=token_counter(meta), context_len=max_model_len(meta))
         m = meta or {}
         summary = aggregate(recs, B=a.bootstrap, seed=a.seed, parse_threshold=a.parse_threshold,
                             model_id=a.model_id or m.get("model_id"), track=a.track or m.get("track"),
