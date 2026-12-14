@@ -51,6 +51,39 @@ tr-eval-run --model-id Qwen/Qwen3-8B --track instruct
 
 Colab (A100/H100 80GB): `notebooks/colab_smoke_test.ipynb`.
 
+### Sonuçları yeniden üretme
+v0.1 tablosundaki koşular tek bir RTX PRO 6000 (96 GB, Colab G4) üzerinde, aşağıdaki ayarlarla yapıldı. 8–9B modeller için 40 GB GPU yeterlidir; 12B modeller için 80 GB veya üstü önerilir.
+
+```bash
+git clone --branch v0.1.3 https://github.com/tr-eval/tr-eval-harness.git && cd tr-eval-harness
+pip install -e ".[vllm,hf]"
+export HF_TOKEN=...                  # gated: Llama, Gemma, Bilge
+
+MODEL=Qwen/Qwen3-8B; TRACK=instruct; REV=b968826d9c46dd6066d109eabc6255188de91218
+OUT=out/${MODEL//\//__}/$TRACK
+tr-eval-run --model-id $MODEL --track $TRACK --revision $REV --output-dir $OUT \
+  --extra-model-args 'attention_config={"backend":"TRITON_ATTN"}'
+tr-eval-score --samples-dir $OUT --allow-code-exec --bootstrap 10000 --seed 42
+```
+
+- `gemma-3` modellerinde `--extra-model-args` sonuna `,limit_mm_per_prompt={"image":0}` ekle (görevler yalnızca metin).
+- `TRITON_ATTN`, vLLM 0.35.0'ın hazır FlashAttention'ı Colab G4 sürücüsünde çöktüğü için seçildi; tüm koşularda aynıdır.
+- `--allow-code-exec` modelin yazdığı kodu çalıştırır: yalnızca Colab gibi atılabilir bir ortamda kullan.
+- Skorun geçerli olması için çıktıda `complete=True` ve `valid=True` olmalı. Decoding greedy olsa da GPU ve vLLM çekirdekleri birkaç cevabı değiştirebilir; skor tam aynı çıkmayabilir.
+- Cevaplar v0.1.2 ile üretildi, v0.1.3 ile yeniden puanlandı. İki sürüm aynı cevapları üretir, yalnızca puanlama farklıdır.
+
+| Model | Track | Revision |
+|---|---|---|
+| [`BILGEM-AI/Bilge-9B-base`](https://huggingface.co/BILGEM-AI/Bilge-9B-base) | base | `80a1afcddd45b33cebad7924d3233316d33dde88` |
+| [`Qwen/Qwen3-8B-Base`](https://huggingface.co/Qwen/Qwen3-8B-Base) | base | `49e3418fbbbca6ecbdf9608b4d22e5a407081db4` |
+| [`google/gemma-3-12b-pt`](https://huggingface.co/google/gemma-3-12b-pt) | base | `295efb63d01a7017928f273a94ebb86105c9526f` |
+| [`meta-llama/Llama-3.1-8B`](https://huggingface.co/meta-llama/Llama-3.1-8B) | base | `d04e592bb4f6aa9cfee91e2e20afa771667e1d4b` |
+| [`vngrs/Kumru-2B-Base`](https://huggingface.co/vngrs/Kumru-2B-Base) | base | `55711ea224e4bf5d4e11a4baf79130ae73785ece` |
+| [`Qwen/Qwen3-8B`](https://huggingface.co/Qwen/Qwen3-8B) | instruct | `b968826d9c46dd6066d109eabc6255188de91218` |
+| [`Trendyol/Trendyol-LLM-8B-T1`](https://huggingface.co/Trendyol/Trendyol-LLM-8B-T1) | instruct | `1aeda7229465d71662aacd26e6c6e8f167f683a7` |
+| [`google/gemma-3-12b-it`](https://huggingface.co/google/gemma-3-12b-it) | instruct | `96b6f1eccf38110c56df3a15bffe176da04bfd80` |
+| [`meta-llama/Llama-3.1-8B-Instruct`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct) | instruct | `0e9e39f249a16976918f6564b8830bc894c89659` |
+
 ### Geliştirme
 ```bash
 pip install -e ".[dev]"
@@ -73,6 +106,15 @@ tr-eval v0.1 is an independent Turkish LLM benchmark: 7 tasks / 6 equally weight
 - **Leakage:** Belebele is 0-shot (upstream lm-eval YAML draws few-shot from the test split); few-shot pools are excluded from scoring so both tracks score identical items.
 - **Outputs:** `summary.json` + `predictions.parquet`, ready for the `tr-eval/results-v0.1` HF dataset.
 - **v0.1 scope note:** 5 of 7 tasks are license-verified Turkish translations; Base `olympiad_tr` uses 0-CoT `multiple_choice`, and Instruct defaults to non-thinking (`--think off`).
+
+### Reproducing the results
+The runs in the v0.1 table used one RTX PRO 6000 (96 GB, Colab G4) and the commands and model revisions in [Sonuçları yeniden üretme](#sonuçları-yeniden-üretme). 8–9B models fit on a 40 GB GPU; use 80 GB or more for 12B models.
+
+- For `gemma-3` models, append `,limit_mm_per_prompt={"image":0}` to `--extra-model-args` (the tasks are text only).
+- `TRITON_ATTN` is set because the prebuilt FlashAttention in vLLM 0.35.0 crashes with the Colab G4 driver. All runs use it.
+- `--allow-code-exec` runs code written by the model: use it only in a disposable environment such as Colab.
+- A score counts only with `complete=True` and `valid=True`. Decoding is greedy, but the GPU and vLLM kernels can still change a few answers, so your score may differ slightly.
+- The answers were generated with v0.1.2 and scored again with v0.1.3. Both versions generate the same way; only the scoring differs.
 
 Model licenses apply to published outputs (e.g. "Built with Bilge — https://bilge.gov.tr/license" for Bilge results). Contact: contact@tr-eval.org.
 
