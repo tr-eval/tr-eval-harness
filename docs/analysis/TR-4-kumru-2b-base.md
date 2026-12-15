@@ -1,6 +1,5 @@
 # TR-4 Kök Neden Analizi: `vngrs/Kumru-2B-Base` (2.98)
 
-- **Linear:** TR-4
 - **Model:** `vngrs/Kumru-2B-Base` (`track: base`, `revision: 55711ea224e4bf5d4e11a4baf79130ae73785ece`)
 - **Koşu:** `run_id: 20261213T155017Z` · Harness `v0.1.2` (`2648a09`) · `v0.1.3` rescore (`runs-v0.1.3/vngrs__Kumru-2B-Base/base/20261213T155017Z/scored/summary.json`): `2.978` · GPU: NVIDIA RTX PRO 6000 Blackwell (G4) · `wall_clock_s: 196.6s`
 - **Çapraz Doğrulama:** A100 40GB + FlashAttention + eski harness (`3a7f27d`, `20261213T045024Z`) koşusunda ham skor **2.83** (`[1.89, 3.79]`) — iki farklı GPU ve attention backend'inde sonuç birebir tekrarlanıyor.
@@ -11,7 +10,7 @@
 
 - **Genel Skor:** **2.98** (`2.978`, %95 GA `[2.04, 3.94]`), `complete: true`, `valid: true`, `format_failures: []`, `limit_failures: []`, `n_items: 6418`.
 - **Kök Neden:** **Modelin kendisi** (2B parametre, 300B Türkçe web token'ı ile sıfırdan ön-eğitilmiş baz model kapasite ve eğitim dağılımı kısıtı). Parse, prompt formatı, stop string, context uzunluğu, BOS/tokenizer veya vLLM/attention hatası **DEĞİLDİR**.
-- **Öneri (`dipnot`):** Harness'ta düzeltme yapılmamalıdır (`düzelt = HAYIR`); protokol eşitliği korunmalıdır. Model `valid: true` ve `complete: true` olduğu için Base listesinde dipnotla tutulması önerilir (alternatif kararlar tech lead'e aittir).
+- **Öneri (`dipnot`):** Harness'ta düzeltme yapılmamalıdır (`düzelt = HAYIR`); protokol eşitliği korunmalıdır. Model `valid: true` ve `complete: true` olduğu için Base listesinde dipnotla tutulması önerilir.
 
 ---
 
@@ -46,7 +45,7 @@
 
 ## 4. İncelenen Kaynak Dosyalar (56 Örnek)
 
-Tüm örnekler private HF dataset `tr-eval/results-v0.1` içinde `runs/vngrs__Kumru-2B-Base/base/20261213T155017Z/` altındaki ham `samples_*.jsonl` dosyalarından incelenmiştir (kontrol: `runs/BILGEM-AI__Bilge-9B-base/base/20261213T162550Z/samples_tr_eval_belebele_tr_2026-12-13T16-28-23.389515.jsonl`):
+Tüm örnekler HF dataset `tr-eval/results-v0.1` içinde `runs/vngrs__Kumru-2B-Base/base/20261213T155017Z/` altındaki ham `samples_*.jsonl` dosyalarından incelenmiştir (kontrol: `runs/BILGEM-AI__Bilge-9B-base/base/20261213T162550Z/samples_tr_eval_belebele_tr_2026-12-13T16-28-23.389515.jsonl`):
 
 - `samples_tr_eval_xquad_tr_2026-12-13T15-53-31.829040.jsonl` — **15 örnek** (`doc_id`: 0–9, 99–103)
 - `samples_tr_eval_belebele_tr_2026-12-13T15-53-31.829040.jsonl` — **10 örnek** (`doc_id`: 0–4, 99–103)
