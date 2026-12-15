@@ -9,7 +9,7 @@ description = "tr-eval v0.1: independent, reproducible Turkish LLM benchmark har
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "tr-eval", email = "contact@tr-eval.org" }]
 keywords = ["llm", "evaluation", "benchmark", "turkish", "lm-evaluation-harness"]
 dependencies = [
