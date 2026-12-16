@@ -45,7 +45,9 @@
 
 ## 4. İncelenen Kaynak Dosyalar (56 Örnek)
 
-Tüm örnekler HF dataset `tr-eval/results-v0.1` içinde `runs/vngrs__Kumru-2B-Base/base/20261213T155017Z/` altındaki ham `samples_*.jsonl` dosyalarından incelenmiştir (kontrol: `runs/BILGEM-AI__Bilge-9B-base/base/20261213T162550Z/samples_tr_eval_belebele_tr_2026-12-13T16-28-23.389515.jsonl`):
+> **Not:** Aşağıdaki `samples_*.jsonl` dosyaları koşuların **yerel inceleme çıktısıdır ve yayınlanmamıştır**. HF dataset `tr-eval/results-v0.1`'de bulunmazlar. Bu nottaki skorlar yayınlanan `summary.json`'dan alınmıştır. Benzer dosyaları üretmek için README'deki "Sonuçları yeniden üretme" adımlarını izleyin (`tr-eval-run`, `--log_samples` çıktısı).
+
+Tüm örnekler Kumru koşusunun (`run_id: 20261213T155017Z`) yerel ham `samples_*.jsonl` dosyalarından incelenmiştir. Kontrol olarak Bilge-9B koşusunun (`run_id: 20261213T162550Z`) yerel `samples_tr_eval_belebele_tr_2026-12-13T16-28-23.389515.jsonl` dosyası kullanılmıştır:
 
 - `samples_tr_eval_xquad_tr_2026-12-13T15-53-31.829040.jsonl` — **15 örnek** (`doc_id`: 0–9, 99–103)
 - `samples_tr_eval_belebele_tr_2026-12-13T15-53-31.829040.jsonl` — **10 örnek** (`doc_id`: 0–4, 99–103)
